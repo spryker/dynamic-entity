@@ -78,6 +78,8 @@ class DynamicEntityDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DynamicEntityExtension\Dependency\Plugin\DynamicEntityPostCreatePluginInterface>
      */
     protected function getDynamicEntityPostCreatePlugins(): array
@@ -95,6 +97,8 @@ class DynamicEntityDependencyProvider extends AbstractBundleDependencyProvider
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\DynamicEntityExtension\Dependency\Plugin\DynamicEntityPostUpdatePluginInterface>
      */
     protected function getDynamicEntityPostUpdatePlugins(): array
