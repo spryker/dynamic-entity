@@ -33,24 +33,12 @@ class DynamicEntityReader implements DynamicEntityReaderInterface
      */
     protected const PLACEHOLDER_ALIAS_NAME = '%aliasName%';
 
-    /**
-     * @var \Spryker\Zed\DynamicEntity\Persistence\DynamicEntityRepositoryInterface
-     */
     protected DynamicEntityRepositoryInterface $repository;
 
-    /**
-     * @var \Spryker\Zed\DynamicEntity\Business\Mapper\DynamicEntityMapperInterface
-     */
     protected DynamicEntityMapperInterface $dynamicEntityMapper;
 
-    /**
-     * @var \Spryker\Zed\DynamicEntity\Business\Validator\DynamicEntityConfigurationTreeValidatorInterface
-     */
     protected DynamicEntityConfigurationTreeValidatorInterface $dynamicEntityConfigurationTreeValidator;
 
-    /**
-     * @var \Spryker\Zed\DynamicEntity\Business\Builder\DynamicEntityRelationConfigurationTreeBuilderInterface
-     */
     protected DynamicEntityRelationConfigurationTreeBuilderInterface $dynamicEntityRelationTreeBuilder;
 
     public function __construct(
@@ -100,11 +88,7 @@ class DynamicEntityReader implements DynamicEntityReaderInterface
     }
 
     /**
-     * @param \Generated\Shared\Transfer\DynamicEntityCollectionRequestTransfer $dynamicEntityCollectionRequestTransfer
-     *
      * @throws \Spryker\Zed\DynamicEntity\Business\Exception\DynamicEntityConfigurationNotFoundException
-     *
-     * @return \Spryker\Zed\DynamicEntity\Business\Configuration\DynamicEntityConfigurationResponseInterface
      */
     public function getDynamicEntityConfigurationTransferTree(
         DynamicEntityCollectionRequestTransfer $dynamicEntityCollectionRequestTransfer
@@ -167,25 +151,32 @@ class DynamicEntityReader implements DynamicEntityReaderInterface
     }
 
     /**
-     * @param \Generated\Shared\Transfer\DynamicEntityConfigurationTransfer $dynamicEntityConfigurationTransfer
-     * @param \Generated\Shared\Transfer\DynamicEntityCollectionTransfer $dynamicEntityCollectionTransfer
      * @param array<string, array<string, array<string, string>>> $childMapping
-     *
-     * @return \Generated\Shared\Transfer\DynamicEntityCollectionTransfer
      */
     protected function getEntitiesWithChild(
         DynamicEntityConfigurationTransfer $dynamicEntityConfigurationTransfer,
         DynamicEntityCollectionTransfer $dynamicEntityCollectionTransfer,
         array $childMapping
     ): DynamicEntityCollectionTransfer {
+        if ($dynamicEntityCollectionTransfer->getDynamicEntities()->count() === 0) {
+            return $dynamicEntityCollectionTransfer;
+        }
+
         foreach ($dynamicEntityConfigurationTransfer->getChildRelations() as $childRelations) {
+            $foreignKeyFieldMappingArray = array_filter($this->dynamicEntityMapper->getForeignKeysGroupedByChildFileldName(
+                $childRelations,
+                $dynamicEntityCollectionTransfer,
+            ));
+
+            // Without foreign key values the child query has no filter and would load the whole child table.
+            if ($foreignKeyFieldMappingArray === []) {
+                continue;
+            }
+
             $childDynamicEntityCollectionTransfer = $this->repository->getEntities(
                 new DynamicEntityCriteriaTransfer(),
                 $childRelations->getChildDynamicEntityConfigurationOrFail(),
-                $this->dynamicEntityMapper->getForeignKeysGroupedByChildFileldName(
-                    $childRelations,
-                    $dynamicEntityCollectionTransfer,
-                ),
+                $foreignKeyFieldMappingArray,
             );
 
             $childDynamicEntityCollectionTransfer = $this->getEntitiesWithChild(

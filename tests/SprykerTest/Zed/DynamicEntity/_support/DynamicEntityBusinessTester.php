@@ -27,6 +27,8 @@ use Orm\Zed\DynamicEntity\Persistence\SpyDynamicEntityConfigurationQuery;
 use Orm\Zed\DynamicEntity\Persistence\SpyDynamicEntityConfigurationRelation;
 use Orm\Zed\DynamicEntity\Persistence\SpyDynamicEntityConfigurationRelationFieldMapping;
 use Orm\Zed\DynamicEntity\Persistence\SpyDynamicEntityConfigurationRelationQuery;
+use Propel\Runtime\Propel;
+use Psr\Log\AbstractLogger;
 use Spryker\Zed\DynamicEntity\Business\DynamicEntityFacade;
 use Spryker\Zed\DynamicEntity\Business\DynamicEntityFacadeInterface;
 use Spryker\Zed\DynamicEntity\Business\Indexer\DynamicEntityIndexer;
@@ -480,6 +482,89 @@ DEFINITION;
             ->setChildFieldName($childFieldName)
             ->setParentFieldName($parentFieldName)
             ->save();
+    }
+
+    public function createRelationWithoutFieldMapping(string $name, int $idParentConfiguration, int $idChildConfiguration): void
+    {
+        (new SpyDynamicEntityConfigurationRelation())
+            ->setName($name)
+            ->setFkParentDynamicEntityConfiguration($idParentConfiguration)
+            ->setFkChildDynamicEntityConfiguration($idChildConfiguration)
+            ->setIsEditable(true)
+            ->save();
+    }
+
+    /**
+     * Creates the chain `$parentTableAlias` -> configuration relations -> relation field mappings.
+     */
+    public function createDynamicEntityConfigurationWithChildAndGrandChildRelations(
+        string $parentTableAlias,
+        string $childRelationName,
+        string $grandChildRelationName
+    ): void {
+        $childConfigurationEntity = $this->createConfigRelationEntity();
+        $grandChildConfigurationEntity = $this->createConfigRelationFieldMappingEntity();
+
+        $this->createRelationWithFieldMapping(
+            $childRelationName,
+            'id_dynamic_entity_configuration',
+            $this->findDynamicEntityConfiguration($parentTableAlias)->getIdDynamicEntityConfiguration(),
+            'fk_parent_dynamic_entity_configuration',
+            $childConfigurationEntity->getIdDynamicEntityConfiguration(),
+        );
+        $this->createRelationWithFieldMapping(
+            $grandChildRelationName,
+            'id_dynamic_entity_configuration_relation',
+            $childConfigurationEntity->getIdDynamicEntityConfiguration(),
+            'fk_dynamic_entity_configuration_relation',
+            $grandChildConfigurationEntity->getIdDynamicEntityConfiguration(),
+        );
+    }
+
+    /**
+     * Runs the callback and returns the SQL statements it executed that select from the given table.
+     *
+     * @return list<string>
+     */
+    public function collectQueriesSelectingFromTable(string $tableName, callable $callback): array
+    {
+        $queryCollector = new class extends AbstractLogger {
+            /**
+             * @var list<string>
+             */
+            public array $queries = [];
+
+            /**
+             * @param mixed $level
+             * @param \Stringable|string $message
+             * @param array<mixed> $context
+             */
+            public function log($level, $message, array $context = []): void
+            {
+                $this->queries[] = (string)$message;
+            }
+        };
+
+        /** @var \Propel\Runtime\Connection\ConnectionWrapper $connection */
+        $connection = Propel::getConnection();
+        $originalLogger = $connection->getLogger();
+        $wasInDebugMode = $connection->isInDebugMode();
+        $connection->setLogger($queryCollector);
+        $connection->useDebug(true);
+
+        try {
+            $callback();
+        } finally {
+            $connection->setLogger($originalLogger);
+            $connection->useDebug($wasInDebugMode);
+        }
+
+        $tablePattern = sprintf('/\\bFROM\\s+[`"]?%s[`"]?(\\s|$)/i', preg_quote($tableName, '/'));
+
+        return array_values(array_filter(
+            $queryCollector->queries,
+            fn (string $query): bool => preg_match($tablePattern, $query) === 1,
+        ));
     }
 
     public function getDynamicEntityFromCollectionByFieldNameAndValue(

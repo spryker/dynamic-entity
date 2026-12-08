@@ -75,13 +75,9 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
     }
 
     /**
-     * @param \Generated\Shared\Transfer\DynamicEntityCriteriaTransfer $dynamicEntityCriteriaTransfer
-     * @param \Generated\Shared\Transfer\DynamicEntityConfigurationTransfer $dynamicEntityConfigurationTransfer
      * @param array<string, array<int|string>> $foreignKeyFieldMappingArray
      *
      * @throws \Spryker\Zed\DynamicEntity\Business\Exception\DynamicEntityModelNotFoundException
-     *
-     * @return \Generated\Shared\Transfer\DynamicEntityCollectionTransfer
      */
     public function getEntities(
         DynamicEntityCriteriaTransfer $dynamicEntityCriteriaTransfer,
@@ -146,8 +142,6 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
     /**
      * @param array<int, string> $tableNames
      * @param array<int, string> $tableAliases
-     *
-     * @return \Generated\Shared\Transfer\DynamicEntityConfigurationCollectionTransfer
      */
     public function getDynamicEntityConfigurationCollectionByTableAliasesOrTableNames(
         array $tableNames = [],
@@ -253,9 +247,6 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
     }
 
     /**
-     * @param string $dynamicEntityQueryClassName
-     * @param \Generated\Shared\Transfer\DynamicEntityCriteriaTransfer $dynamicEntityCriteriaTransfer
-     * @param \Generated\Shared\Transfer\DynamicEntityConfigurationTransfer $dynamicEntityConfigurationTransfer
      * @param array<string, array<int|string>> $foreignKeyFieldMappingArray
      *
      * @return array<mixed>
@@ -268,10 +259,6 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
     ): array {
         /** @var \Propel\Runtime\ActiveQuery\ModelCriteria $dynamicEntityQuery */
         $dynamicEntityQuery = new $dynamicEntityQueryClassName();
-
-        if ($dynamicEntityCriteriaTransfer->getDynamicEntityConditions() === null && $foreignKeyFieldMappingArray === []) {
-            $dynamicEntityQuery->find()->getData();
-        }
 
         $dynamicEntityQuery = $this->getFactory()->createDynamicEntityQueryBuilder()->buildQueryWithFieldConditions(
             $dynamicEntityQuery,
@@ -302,7 +289,6 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
 
     /**
      * @param array<string> $relationNames
-     * @param string|null $tableAlias
      *
      * @return array<string>
      */
@@ -338,8 +324,6 @@ class DynamicEntityRepository extends AbstractRepository implements DynamicEntit
     /**
      * @param array<string> $relationNamesQueryPlaceholders
      * @param array<string> $whereParams
-     *
-     * @return \Orm\Zed\DynamicEntity\Persistence\SpyDynamicEntityConfigurationQuery
      */
     protected function buildQueryWithRelationAndFieldMapping(
         array $relationNamesQueryPlaceholders,

@@ -75,6 +75,21 @@ class DynamicEntityFacadeTest extends Unit
     /**
      * @var string
      */
+    protected const GRAND_CHILD_RELATION_TEST_NAME = 'grandChildRelationTest';
+
+    /**
+     * @var string
+     */
+    protected const RELATION_TABLE_NAME = 'spy_dynamic_entity_configuration_relation';
+
+    /**
+     * @var string
+     */
+    protected const RELATION_FIELD_MAPPING_TABLE_NAME = 'spy_dynamic_entity_configuration_relation_field_mapping';
+
+    /**
+     * @var string
+     */
     protected const RELATION_WRONG_NAME = 'relationWrong';
 
     /**
@@ -263,6 +278,92 @@ class DynamicEntityFacadeTest extends Unit
         $this->assertEquals(static::RELATION_TEST_NAME, $dynamicEntityTranfer->getChildRelations()[0]->getName());
         $this->assertNotEmpty($dynamicEntityTranfer->getChildRelations()[0]->getDynamicEntities());
         $this->assertEquals(1, count($dynamicEntityTranfer->getChildRelations()[0]->getDynamicEntities()));
+    }
+
+    public function testGetDynamicEntityCollectionDoesNotQueryChildTableWhenParentCollectionIsEmpty(): void
+    {
+        // Arrange
+        $this->tester->createDynamicEntityConfigurationWithRelationAndFieldMapping(
+            $this->tester::FOO_TABLE_ALIAS_1,
+            static::RELATION_TEST_NAME,
+            static::FIELD_PARENT_ENTITY_ID_CONFIGURATION,
+            static::FIELD_CHILD_ENTITY_ID_CONFIGURATION,
+        );
+        $dynamicEntityCriteriaTransfer = $this->tester->haveDynamicEntityCriteriaTransfer($this->tester::FOO_TABLE_ALIAS_1, static::FOO_CONDITION)
+            ->setRelationChains([static::RELATION_TEST_NAME]);
+        $dynamicEntityCollectionTransfer = null;
+
+        // Act
+        $childTableQueries = $this->tester->collectQueriesSelectingFromTable(
+            static::RELATION_TABLE_NAME,
+            function () use ($dynamicEntityCriteriaTransfer, &$dynamicEntityCollectionTransfer): void {
+                $dynamicEntityCollectionTransfer = $this->dynamicEntityFacade->getDynamicEntityCollection($dynamicEntityCriteriaTransfer);
+            },
+        );
+
+        // Assert
+        $this->assertCount(0, $dynamicEntityCollectionTransfer->getDynamicEntities());
+        $this->assertCount(0, $dynamicEntityCollectionTransfer->getErrors());
+        $this->assertSame([], $childTableQueries);
+    }
+
+    public function testGetDynamicEntityCollectionDoesNotQueryGrandChildTableWhenChildCollectionIsEmpty(): void
+    {
+        // Arrange
+        $this->tester->createDynamicEntityConfigurationEntity($this->tester::TABLE_NAME, $this->tester::BAR_TABLE_ALIAS, $this->tester::FOO_DEFINITION);
+        $this->tester->createDynamicEntityConfigurationWithChildAndGrandChildRelations(
+            $this->tester::FOO_TABLE_ALIAS_1,
+            static::RELATION_TEST_NAME,
+            static::GRAND_CHILD_RELATION_TEST_NAME,
+        );
+        $dynamicEntityCriteriaTransfer = $this->tester->haveDynamicEntityCriteriaTransfer($this->tester::FOO_TABLE_ALIAS_1, $this->tester::BAR_TABLE_ALIAS)
+            ->setRelationChains([sprintf('%s.%s', static::RELATION_TEST_NAME, static::GRAND_CHILD_RELATION_TEST_NAME)]);
+        $dynamicEntityCollectionTransfer = null;
+
+        // Act
+        $grandChildTableQueries = $this->tester->collectQueriesSelectingFromTable(
+            static::RELATION_FIELD_MAPPING_TABLE_NAME,
+            function () use ($dynamicEntityCriteriaTransfer, &$dynamicEntityCollectionTransfer): void {
+                $dynamicEntityCollectionTransfer = $this->dynamicEntityFacade->getDynamicEntityCollection($dynamicEntityCriteriaTransfer);
+            },
+        );
+        // The configuration reader loads the field mappings of each relation by its id from the same table.
+        $grandChildEntityQueries = array_filter(
+            $grandChildTableQueries,
+            fn (string $query): bool => preg_match('/fk_dynamic_entity_configuration_relation\s*=\s*\d+$/', $query) !== 1,
+        );
+
+        // Assert
+        $this->assertCount(1, $dynamicEntityCollectionTransfer->getDynamicEntities());
+        $this->assertCount(0, $dynamicEntityCollectionTransfer->getDynamicEntities()[0]->getChildRelations());
+        $this->assertCount(2, $grandChildTableQueries);
+        $this->assertSame([], $grandChildEntityQueries);
+    }
+
+    public function testGetDynamicEntityCollectionDoesNotLoadChildTableWhenRelationHasNoFieldMapping(): void
+    {
+        // Arrange
+        $this->tester->createRelationWithoutFieldMapping(
+            static::RELATION_TEST_NAME,
+            $this->tester->findDynamicEntityConfiguration($this->tester::FOO_TABLE_ALIAS_1)->getIdDynamicEntityConfiguration(),
+            $this->tester->createConfigRelationEntity()->getIdDynamicEntityConfiguration(),
+        );
+        $dynamicEntityCriteriaTransfer = $this->tester->haveDynamicEntityCriteriaTransfer($this->tester::FOO_TABLE_ALIAS_1, $this->tester::FOO_TABLE_ALIAS_1)
+            ->setRelationChains([static::RELATION_TEST_NAME]);
+        $dynamicEntityCollectionTransfer = null;
+
+        // Act
+        $childTableQueries = $this->tester->collectQueriesSelectingFromTable(
+            static::RELATION_TABLE_NAME,
+            function () use ($dynamicEntityCriteriaTransfer, &$dynamicEntityCollectionTransfer): void {
+                $dynamicEntityCollectionTransfer = $this->dynamicEntityFacade->getDynamicEntityCollection($dynamicEntityCriteriaTransfer);
+            },
+        );
+
+        // Assert
+        $this->assertCount(1, $dynamicEntityCollectionTransfer->getDynamicEntities());
+        $this->assertCount(0, $dynamicEntityCollectionTransfer->getDynamicEntities()[0]->getChildRelations());
+        $this->assertSame([], $childTableQueries);
     }
 
     public function testPutDynamicEntityCollectionUpdatesCollectionWithChildRelations(): void
@@ -834,13 +935,6 @@ class DynamicEntityFacadeTest extends Unit
 
     /**
      * @dataProvider getDynamicEntityConfigurationJsonDataProvider
-     *
-     * @param string $dynamicEntityConfigurationJsonFilename
-     * @param int $expectedNumberOfDynamicEntityValidConfigurations
-     * @param int $expectedNumberOfDynamicEntityInvalidConfigurations
-     * @param int $expectedNumberOfDynamicEntityChildRelations
-     *
-     * @return void
      */
     public function testInstallPersistsConfigurations(
         string $dynamicEntityConfigurationJsonFilename,
@@ -1147,8 +1241,6 @@ class DynamicEntityFacadeTest extends Unit
     }
 
     /**
-     * @param string $configurationFilename
-     *
      * @return \PHPUnit\Framework\MockObject\MockObject|\Spryker\Zed\DynamicEntity\DynamicEntityConfig
      */
     protected function createConfigMock(string $configurationFilename): DynamicEntityConfig
